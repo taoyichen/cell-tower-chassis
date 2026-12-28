@@ -1,0 +1,41 @@
+name: Verify Cell-Tower Blue/Green Supervisor, Nginx Edge & Publish Readiness
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install Nginx and Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Nginx package
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nginx
+
+      - name: Install cell-tower-chassis and open-contract-verifier
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[development]"
+
+      - name: Run standalone supervisor & real Nginx HTTP 451 test suite
+        run: pytest -v tests/test_blue_green_supervisor_standalone.py
+
+      - name: Run Gate G0 & Gate G_PUB publish-readiness and perimeter audit
+        run: |
+          open-contract-verifier check-publish-readiness --repo-root .
+          python guards/verify_clean_repository_perimeter.py .
+
+      - name: Run gitleaks secret scan across full Git history
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
